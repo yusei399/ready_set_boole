@@ -3,8 +3,8 @@ pub fn sat(formula: &str) -> bool {
     let mut variable_bits = [0u32; 26];
     let mut variable_count = 0;
 
-    // Repeated occurrences of a variable share one assignment bit. Compact
-    // indices also ensure that a lone Z needs only two assignments, not 2^26.
+    // 同じ変数の出現箇所には同じ代入ビットを割り当てる。
+    // インデックスを詰めることで、Z だけの式も 2^26 通りではなく2通りで評価できる。
     for &symbol in &symbols {
         if symbol.is_ascii_uppercase() {
             let index = (symbol as u8 - b'A') as usize;
@@ -31,7 +31,7 @@ pub fn sat(formula: &str) -> bool {
                     stack.push(!value);
                 }
                 '&' | '|' | '^' | '>' | '=' => {
-                    // The first popped operand is the right-hand side in RPN.
+                    // RPN では最初に取り出したオペランドが右辺になる。
                     let right = stack
                         .pop()
                         .expect("Not enough operands for binary operator");
@@ -101,7 +101,7 @@ mod tests {
 
     #[test]
     fn accepts_all_26_distinct_variables() {
-        // A disjunction is satisfiable quickly, while exercising all 26 bits.
+        // 論理和は早期に充足できるため、26ビットすべてを使うテストに適している。
         let formula = format!("ABCDEFGHIJKLMNOPQRSTUVWXYZ{}", "|".repeat(25));
         assert!(sat(&formula));
     }
@@ -117,8 +117,8 @@ mod tests {
 
     #[test]
     fn matches_independently_constructed_truth_masks() {
-        // Each mask describes the four assignments 00, 01, 10, 11. Construct
-        // formulas and their truth tables together; do not reuse the parser.
+        // 各マスクは 00、01、10、11 の4通りの代入を表す。
+        // パーサーを再利用せず、式と真理値表を同時に構築する。
         let mut by_length = vec![
             Vec::<(String, u8)>::new(),
             vec![("A".into(), 0b1100), ("B".into(), 0b1010)],

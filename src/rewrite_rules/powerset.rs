@@ -1,5 +1,5 @@
-/// Returns all 2^n subsets. For n > 0, explicit subset vectors contain
-/// n * 2^(n - 1) integer entries in total, in addition to vector overhead.
+/// 2^n 個の部分集合をすべて返す。n > 0 の場合、明示的な部分集合の配列には、
+/// 配列自体の管理領域に加えて合計 n * 2^(n - 1) 個の整数が含まれる。
 pub fn powerset(set: Vec<i32>) -> Vec<Vec<i32>> {
     let mut result = vec![vec![]];
 

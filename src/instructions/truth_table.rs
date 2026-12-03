@@ -18,17 +18,17 @@ fn write_truth_table<W: Write>(formula: &str, output: &mut W) -> io::Result<()> 
     }
     writeln!(output)?;
 
-    // At most 26 distinct variables, regardless of their occurrence count.
+    // 変数の出現回数に関係なく、異なる変数は最大26種類。
     let combinations = 1usize << variables.len();
     for row in 0..combinations {
         let mut assignment = [false; 26];
         for (column, &variable) in variables.iter().enumerate() {
-            // The rightmost column changes fastest, as in the subject's example.
+            // 課題の出力例と同様に、右端の列が最も速く変化する。
             assignment[(variable as u8 - b'A') as usize] =
                 ((row >> (variables.len() - column - 1)) & 1) != 0;
         }
 
-        // Repeated occurrences of a variable share exactly one assignment.
+        // 同じ変数が複数回出現しても、同じ値を割り当てる。
         let evaluated_formula: String = formula
             .chars()
             .map(|token| {
@@ -57,7 +57,7 @@ fn write_truth_table<W: Write>(formula: &str, output: &mut W) -> io::Result<()> 
     Ok(())
 }
 
-// Keep the collector for callers that need a String; stdout streams directly.
+// 文字列が必要な呼び出し元のために収集用関数を残し、標準出力には直接書き出す。
 #[allow(dead_code)]
 pub fn get_truth_table(formula: &str) -> String {
     let mut output = Vec::new();

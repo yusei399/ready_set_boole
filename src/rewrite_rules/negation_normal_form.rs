@@ -10,7 +10,7 @@ enum Node {
     },
 }
 
-// Child indices keep parsing and dropping deep formulas off the call stack.
+// 子ノードをインデックスで管理し、深い式の解析や破棄でコールスタックを消費しないようにする。
 fn parse_rpn(formula: &str) -> Option<(Vec<Node>, usize)> {
     let mut nodes = Vec::new();
     let mut stack = Vec::new();
@@ -45,7 +45,7 @@ enum Task {
     Emit(char),
 }
 
-// Carry the requested polarity instead of cloning and recursively rewriting subtrees.
+// 部分木を複製して再帰的に変換する代わりに、否定の有無を引き継ぐ。
 fn write_nnf(nodes: &[Node], root: usize) -> String {
     let mut result = String::new();
     let mut tasks = vec![Task::Visit(root, false)];
@@ -76,21 +76,21 @@ fn write_nnf(nodes: &[Node], root: usize) -> String {
                         } else {
                             operator
                         };
-                        // The task stack is LIFO: visit left, then right, then emit.
+                        // タスクスタックは後入れ先出しなので、左、右、演算子の順に処理する。
                         tasks.push(Task::Emit(output_operator));
                         tasks.push(Task::Visit(right, negated));
                         tasks.push(Task::Visit(left, negated));
                     }
                     '>' => {
-                        // A > B = !A | B; its negation is A & !B.
+                        // A > B = !A | B。これを否定すると A & !B になる。
                         tasks.push(Task::Emit(if negated { '&' } else { '|' }));
                         tasks.push(Task::Visit(right, negated));
                         tasks.push(Task::Visit(left, !negated));
                     }
                     '^' | '=' => {
-                        // XOR: (A | B) & (!A | !B).
-                        // Equivalence: (A & B) | (!A & !B).
-                        // Under negation, De Morgan swaps both operators and polarities.
+                        // 排他的論理和： (A | B) & (!A | !B)。
+                        // 同値： (A & B) | (!A & !B)。
+                        // 否定時はド・モルガンの法則により演算子と各項の否定の有無を反転する。
                         let inner = if (operator == '=') != negated {
                             '&'
                         } else {
@@ -152,7 +152,7 @@ mod tests {
         }
     }
 
-    // Evaluate the original and rewritten formulas independently of the AST passes.
+    // AST の変換処理とは独立して、元の式と変換後の式を評価する。
     fn evaluate(formula: &str, variables: &[char], values: usize) -> bool {
         let mut stack = Vec::new();
         for ch in formula.chars() {

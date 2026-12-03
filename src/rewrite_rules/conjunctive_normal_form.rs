@@ -10,7 +10,7 @@ struct Literal {
 type Clause = VecDeque<Literal>;
 type Clauses = VecDeque<Clause>;
 
-// Move the smaller side while preserving order. Deep left/right chains stay efficient.
+// 順序を維持したまま小さい側を移動する。深い左右の連鎖も効率よく処理できる。
 fn concatenate<T>(mut left: VecDeque<T>, mut right: VecDeque<T>) -> VecDeque<T> {
     if left.len() >= right.len() {
         left.append(&mut right);
@@ -23,9 +23,9 @@ fn concatenate<T>(mut left: VecDeque<T>, mut right: VecDeque<T>) -> VecDeque<T> 
     }
 }
 
-// Distribute OR while discarding clauses that are always true and retaining
-// each literal/clause only once. Without this, even repeated equivalence of
-// one variable creates enormous intermediate products.
+// OR の分配時に恒真の節を除き、
+// リテラルと節の重複を取り除く。この処理がないと、
+// 1変数の同値演算を繰り返すだけでも中間結果が巨大化する。
 fn disjoin(left: &Clauses, right: &Clauses) -> Clauses {
     let mut product = VecDeque::new();
     let mut seen = HashSet::new();
@@ -37,8 +37,8 @@ fn disjoin(left: &Clauses, right: &Clauses) -> Clauses {
                     clause.push_back(*literal);
                 }
             }
-            // Sorting the key detects opposite polarities and makes duplicate
-            // detection independent of literal order. Output keeps its order.
+            // キーをソートして相反するリテラルを検出し、
+            // 順序に依存せず重複を判定する。出力順は維持する。
             let mut key: Vec<Literal> = clause.iter().copied().collect();
             key.sort_unstable();
             let tautology = key
@@ -49,11 +49,11 @@ fn disjoin(left: &Clauses, right: &Clauses) -> Clauses {
             }
         }
     }
-    // An empty conjunction denotes true, including when either input is true.
+    // 空の論理積は真を表す。どちらかの入力が真の場合も同様である。
     product
 }
 
-// A CNF is a conjunction of clauses; each clause is a disjunction of literals.
+// CNF は節の論理積であり、各節はリテラルの論理和である。
 fn nnf_to_clauses(formula: &str) -> Option<Clauses> {
     let mut stack: Vec<Clauses> = Vec::new();
     for ch in formula.chars() {
@@ -106,7 +106,7 @@ fn write_cnf(clauses: &Clauses) -> String {
             result.push('|');
         }
     }
-    // The subject requires every conjunction at the end of the RPN output.
+    // 課題では、RPN 出力の末尾にすべての論理積をまとめる必要がある。
     for _ in 1..clauses.len() {
         result.push('&');
     }
@@ -118,8 +118,8 @@ pub fn conjunctive_normal_form(formula: &str) -> String {
     let nnf = negation_normal_form(formula);
     match nnf_to_clauses(&nnf) {
         Some(clauses) if clauses.is_empty() => {
-            // Keep a valid RPN tautology with no new variables. Constants are
-            // retained only for the existing constant-only input extension.
+            // 新しい変数を追加せず、正しい RPN の恒真式を返す。
+            // 定数は既存の定数のみの入力に対応する場合に限って使用する。
             match formula.chars().find(char::is_ascii_uppercase) {
                 Some(variable) => format!("{variable}{variable}!|"),
                 None => "1".to_string(),
@@ -134,8 +134,8 @@ pub fn conjunctive_normal_form(formula: &str) -> String {
 mod tests {
     use super::*;
 
-    // Evaluate all assignments to A, M, Z in parallel, independently of the
-    // conversion passes, while checking the required output grammar.
+    // A、M、Z の全代入を変換処理とは独立して並列に評価し、
+    // 要求される出力形式も確認する。
     fn cnf_truth_mask(formula: &str) -> u8 {
         let mut stack = Vec::<u8>::new();
         let mut previous = b' ';
@@ -210,9 +210,9 @@ mod tests {
 
     #[test]
     fn repeated_equivalence_does_not_accumulate_redundant_clauses() {
-        // Check the small case first: the old implementation returned 62,607
-        // characters for depth 4. Failing here avoids attempting its much
-        // larger depth 5/6 products if this regression is reintroduced.
+        // まず小さいケースを確認する。旧実装では深さ4で62,607文字を返していた。
+        // この不具合が再発した場合はここで失敗させ、
+        // さらに大きくなる深さ5・6の分配処理を実行しないようにする。
         for depth in 4..=6 {
             let formula = format!("A{}", "A=".repeat(depth));
             let output = conjunctive_normal_form(&formula);
@@ -237,8 +237,8 @@ mod tests {
 
     #[test]
     fn all_small_formulas_match_independently_constructed_truth_masks() {
-        // Construct formulas and expected values together using truth-table
-        // lookup, not a second invocation of the source parser or rewriter.
+        // 式と期待値を真理値表の参照によって同時に構築し、
+        // 元のパーサーや変換処理を再利用しない。
         fn binary_mask(left: u8, right: u8, table: u8) -> u8 {
             let mut result = 0;
             for row in 0..8 {
@@ -316,7 +316,7 @@ mod tests {
         }
     }
 
-    // A separate Boolean evaluator checks meaning without relying on the rewrite passes.
+    // 変換処理に依存しない別の論理式評価器で、式の意味を確認する。
     fn evaluate(formula: &str, variables: &[char], values: usize) -> bool {
         let mut stack = Vec::new();
         for ch in formula.chars() {
