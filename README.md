@@ -1,14 +1,7 @@
-# Ready, Set, Boole!
-
-42 のブール代数・集合論の課題（Subject v2.1）を Rust で実装するプロジェクト。
-
-- Mandatory: ex00〜ex09
-- Bonus: ex10〜ex11
 
 ## 実行方法
 
 ```bash
-git clone https://github.com/yusei399/ready_set_boole.git
 cd ready_set_boole
 cargo test --locked
 cargo run --release --locked
