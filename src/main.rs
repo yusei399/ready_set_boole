@@ -52,7 +52,7 @@ fn main() {
         eval_formula("0")
     );
 
-    // negation
+    // 否定
     println!("Test negation:");
     println!(
         "eval_formula(\"1!\") = {} (expected: false)",
@@ -63,7 +63,7 @@ fn main() {
         eval_formula("0!")
     );
 
-    // and
+    // 論理積
     println!("Test AND:");
     println!(
         "eval_formula(\"10&\") = {} (expected: false)",
@@ -78,7 +78,7 @@ fn main() {
         eval_formula("00&")
     );
 
-    // or -- 正しい RPN 形式なら "01|" となる
+    // 論理和：正しい RPN 形式なら "01|" となる
     println!("Test OR:");
     println!(
         "eval_formula(\"01|\") = {} (expected: true)",
@@ -97,7 +97,7 @@ fn main() {
         eval_formula("10|")
     );
 
-    // xor
+    // 排他的論理和
     println!("Test XOR:");
     println!(
         "eval_formula(\"10^\") = {} (expected: true)",
@@ -112,7 +112,7 @@ fn main() {
         eval_formula("00^")
     );
 
-    // implication
+    // 含意
     println!("Test implication:");
     println!(
         "eval_formula(\"10>\") = {} (expected: false)",
@@ -131,7 +131,7 @@ fn main() {
         eval_formula("01>")
     );
 
-    // equivalence
+    // 同値
     println!("Test equivalence:");
     println!(
         "eval_formula(\"11=\") = {} (expected: true)",
@@ -146,14 +146,14 @@ fn main() {
         eval_formula("00=")
     );
 
-    // complex expression -- RPN では "1011||=" となる
+    // 複合式：RPN では "1011||=" となる
     println!("Test complex expression:");
     println!(
         "eval_formula(\"1011||=\") = {} (expected: true)",
         eval_formula("1011||=")
     );
 
-    // nested negation
+    // 否定の入れ子
     println!("Test nested negation:");
     println!(
         "eval_formula(\"1!!\") = {} (expected: true)",
@@ -275,7 +275,7 @@ fn main() {
 
     println!("--- eval_set Tests in main() ---");
 
-    // Test 1: Intersection
+    // テスト1：積集合
     let sets1 = vec![vec![0, 1, 2], vec![0, 3, 4]];
     let result1 = eval_set("AB&", sets1.clone());
     println!(
@@ -283,7 +283,7 @@ fn main() {
         sets1, result1
     );
 
-    // Test 2: Union
+    // テスト2：和集合
     let sets2 = vec![vec![0, 1, 2], vec![3, 4, 5]];
     let result2 = eval_set("AB|", sets2.clone());
     println!(
@@ -291,7 +291,7 @@ fn main() {
         sets2, result2
     );
 
-    // Test 3: Complement of A = [0,1,2]
+    // テスト3：A = [0,1,2] の補集合
     let sets3 = vec![vec![0, 1, 2]];
     let result3 = eval_set("A!", sets3.clone());
     println!(
@@ -301,7 +301,7 @@ fn main() {
         result3
     );
 
-    // U = A union B. Each formula uses both supplied sets.
+    // 全体集合 U は A と B の和集合。各式は両方の入力集合を使用する。
     let sets4 = vec![vec![0, 1], vec![1, 2]];
     for (formula, expected) in [
         ("AB^", vec![0, 2]),

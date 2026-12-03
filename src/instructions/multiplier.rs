@@ -1,7 +1,7 @@
 use crate::instructions::adder::adder;
 
-/// Multiplies modulo 2^32. The required u32 type bounds both this loop and
-/// each iterative adder call to 32 rounds, with constant auxiliary space.
+/// 2^32 を法とする乗算を行う。u32 型なので、このループと
+/// 加算関数内の各反復処理は最大32回で、補助空間は一定である。
 pub fn multiplier(a: u32, b: u32) -> u32 {
     let mut factor = a;
     let mut multiplier = b;

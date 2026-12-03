@@ -3,8 +3,8 @@ pub fn eval_set(formula: &str, mut sets: Vec<Vec<i32>>) -> Vec<i32> {
         set.sort_unstable();
         set.dedup();
     }
-    // All complements, including complements of intermediate results, use
-    // this same union of the input sets.
+    // 中間結果の補集合も含め、すべての補集合は
+    // 同じ入力集合全体の和集合を基準とする。
     let mut universe: Vec<i32> = sets.iter().flatten().copied().collect();
     universe.sort_unstable();
     universe.dedup();
@@ -36,9 +36,9 @@ pub fn eval_set(formula: &str, mut sets: Vec<Vec<i32>>) -> Vec<i32> {
                 let left = stack
                     .pop()
                     .expect("Not enough operands for binary operator");
-                // Apply each Boolean operator to membership in the two sets.
-                // Iterating over U also includes elements in neither operand,
-                // which are needed for implication and equivalence.
+                // 2つの集合への所属の有無に対して各論理演算を適用する。
+                // 全体集合 U を走査することで、どちらの集合にも属さない要素も扱える。
+                // これらの要素は含意と同値の評価に必要である。
                 let result = universe
                     .iter()
                     .copied()
@@ -137,7 +137,7 @@ mod tests {
                     .filter(|(index, _)| right_bits & (1 << index) != 0)
                     .map(|(_, value)| *value)
                     .collect();
-                // Truth-table bits correspond to (left, right) = 00,01,10,11.
+                // 真理値表のビットは (左辺, 右辺) = 00、01、10、11 に対応する。
                 for (operator, truth_table) in [
                     ('&', 0b1000),
                     ('|', 0b1110),
@@ -154,8 +154,8 @@ mod tests {
                             truth_table & (1 << row) != 0
                         })
                         .collect();
-                    // C supplies the full universe, including elements absent
-                    // from both A and B; C OR NOT C is the universal set.
+                    // C は A と B のどちらにも属さない要素を含む全体集合を提供する。
+                    // C と C の補集合の和集合は全体集合になる。
                     let formula = format!("AB{operator}CC!|&");
                     let actual =
                         eval_set(&formula, vec![left.clone(), right.clone(), domain.to_vec()]);

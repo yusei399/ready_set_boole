@@ -1,5 +1,5 @@
-/// Adds modulo 2^32 using only bitwise operations and carry propagation.
-/// Carry bits move left on every round, so u32 needs at most 32 rounds.
+/// ビット演算と繰り上がりの伝播だけで、2^32 を法とする加算を行う。
+/// 繰り上がりビットは毎回左に移動するため、u32 では最大32回で終了する。
 pub fn adder(mut a: u32, mut b: u32) -> u32 {
     while b != 0 {
         let carry = (a & b) << 1;

@@ -85,43 +85,43 @@ mod tests {
     #[test]
     fn test_and() {
         // 論理積 (AND)
-        assert_eq!(eval_formula("10&"), false); // 1 AND 0
-        assert_eq!(eval_formula("11&"), true); // 1 AND 1
-        assert_eq!(eval_formula("00&"), false); // 0 AND 0
+        assert_eq!(eval_formula("10&"), false); // 1 と 0 の論理積
+        assert_eq!(eval_formula("11&"), true); // 1 と 1 の論理積
+        assert_eq!(eval_formula("00&"), false); // 0 と 0 の論理積
     }
 
     #[test]
     fn test_or() {
         // 論理和 (OR)
-        assert_eq!(eval_formula("10|"), true); // 1 OR 0
-        assert_eq!(eval_formula("00|"), false); // 0 OR 0
-        assert_eq!(eval_formula("11|"), true); // 1 OR 1
+        assert_eq!(eval_formula("10|"), true); // 1 と 0 の論理和
+        assert_eq!(eval_formula("00|"), false); // 0 と 0 の論理和
+        assert_eq!(eval_formula("11|"), true); // 1 と 1 の論理和
     }
 
     #[test]
     fn test_xor() {
         // 排他的論理和 (XOR)
-        assert_eq!(eval_formula("10^"), true); // 1 XOR 0
-        assert_eq!(eval_formula("11^"), false); // 1 XOR 1
-        assert_eq!(eval_formula("00^"), false); // 0 XOR 0
+        assert_eq!(eval_formula("10^"), true); // 1 と 0 の排他的論理和
+        assert_eq!(eval_formula("11^"), false); // 1 と 1 の排他的論理和
+        assert_eq!(eval_formula("00^"), false); // 0 と 0 の排他的論理和
     }
 
     #[test]
     fn test_implication() {
         // 含意 (>)
         // A > B は「¬A ∨ B」として評価
-        assert_eq!(eval_formula("10>"), false); // 1 implies 0 → false
-        assert_eq!(eval_formula("11>"), true); // 1 implies 1 → true
-        assert_eq!(eval_formula("00>"), true); // 0 implies 0 → true
-        assert_eq!(eval_formula("01>"), true); // 0 implies 1 → true
+        assert_eq!(eval_formula("10>"), false); // 1 から 0 への含意 → false
+        assert_eq!(eval_formula("11>"), true); // 1 から 1 への含意 → true
+        assert_eq!(eval_formula("00>"), true); // 0 から 0 への含意 → true
+        assert_eq!(eval_formula("01>"), true); // 0 から 1 への含意 → true
     }
 
     #[test]
     fn test_equivalence() {
         // 同値 (=)
-        assert_eq!(eval_formula("11="), true); // 1 equals 1
-        assert_eq!(eval_formula("10="), false); // 1 equals 0
-        assert_eq!(eval_formula("00="), true); // 0 equals 0
+        assert_eq!(eval_formula("11="), true); // 1 と 1 は同値
+        assert_eq!(eval_formula("10="), false); // 1 と 0 は同値ではない
+        assert_eq!(eval_formula("00="), true); // 0 と 0 は同値
     }
 
     #[test]
