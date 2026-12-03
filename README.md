@@ -3,7 +3,7 @@
 42 のブール代数・集合論の課題（Subject v2.1）を Rust で実装するプロジェクト。
 
 - Mandatory: ex00〜ex09
-- Bonus: ex10〜ex11（別ブランチに実装済み。現在の main には未統合）
+- Bonus: ex10〜ex11
 
 ## 実行方法
 
@@ -14,22 +14,24 @@ cargo test --locked
 cargo run --release --locked
 ```
 
-既に clone 済みの場合は、リポジトリのルートで `git pull --ff-only` を実行してから確認する。
+Makefile からもテストと実行ができる。
 
 ```bash
 make test
 make run
 ```
 
-現在のプログラムはコマンドライン引数で入力を受け取る CLI ではない。`cargo run` は main.rs にある全サンプルを実行し、以下の個別コマンドは各課題のユニットテストを実行する。関数呼び出し例は Rust のコードなので、任意の値を試す場合は main.rs の中に追加して `cargo run` する。テストでは主に成否が表示される。
+`cargo run` で `src/main.rs` にある全課題のサンプルを実行する。入力を変える場合は `src/main.rs` の関数呼び出しを編集する。コマンドライン引数には対応していない。
+
+以下の `cargo test` コマンドは課題ごとのテストを実行する。Rust のコードブロックは各関数の使用例。
 
 ## Mandatory
 
 ### ex00 — Adder（加算）
 
-**目的:** 加算演算子を使わずに2つの自然数を足す。
+ビット演算で2つの `u32` の和を求める。
 
-**処理:** XOR で繰り上がりなしの和を計算し、AND と左シフトで繰り上がりを計算する。繰り上がりが0になるまで繰り返す。
+XOR で繰り上がりなしの和を計算し、AND と左シフトで繰り上がりを計算する。繰り上がりが0になるまで繰り返す。結果は32ビットに収め、あふれた桁は切り捨てる。
 
 ```bash
 cargo test --locked instructions::adder::tests -- --nocapture
@@ -43,13 +45,13 @@ assert_eq!(adder(255, 1), 256);
 assert_eq!(adder(u32::MAX, 1), 0); // 32ビットの桁あふれ
 ```
 
-例: 3 (0011) と 1 (0001) → XOR は 0010、繰り上がりは 0010 → 次の XOR は 0000、繰り上がりは 0100 → 結果 4。ビット幅に対して時間 O(log n)、補助空間 O(1)。
+`u32` では最大32回で終了する。ビット幅を w とすると反復回数は O(w)、補助空間は O(1)。
 
 ### ex01 — Multiplier（乗算）
 
-**目的:** 乗算演算子を使わずに2つの自然数を掛ける。
+ビットシフトと ex00 の `adder` で2つの `u32` の積を求める。
 
-**処理:** 乗数の最下位ビットが1なら ex00 の adder で被乗数を加える。被乗数を左シフト、乗数を右シフトして繰り返す。2×3 = 2+4 = 6。
+乗数の最下位ビットが1なら被乗数を加える。被乗数を左シフト、乗数を右シフトして繰り返す。例えば 2×3 は 2+4 で求める。加算と同じく、結果は32ビットに収める。
 
 ```bash
 cargo test --locked instructions::multiplier::tests -- --nocapture
@@ -63,13 +65,13 @@ assert_eq!(multiplier(4000, 2000), 8_000_000);
 assert_eq!(multiplier(65535, 65535), 4_294_836_225);
 ```
 
-u32 固定長では外側のループと adder の反復はいずれも最大32回で、時間・補助空間は O(1)。任意のビット幅へ一般化する場合は別途評価が必要。
+`u32` では外側のループと `adder` の反復はいずれも最大32回で、時間・補助空間は O(1)。
 
 ### ex02 — Gray code（グレイコード）
 
-**目的:** 隣接する数の符号が必ず1ビットだけ変化する形式に変換する。
+整数をグレイコードへ変換する。連続する整数を変換すると、隣り合う符号は1ビットだけ異なる。
 
-**処理:** `n ^ (n >> 1)`。元のビットと1ビット右にずらした値を XOR する。
+`n ^ (n >> 1)` で、元の値と1ビット右にずらした値の XOR を取る。
 
 ```bash
 cargo test --locked instructions::gray_code::tests -- --nocapture
@@ -95,9 +97,9 @@ for n in 0..=8 {
 
 ### ex03 — Boolean evaluation（論理式評価）
 
-**目的:** 逆ポーランド記法（RPN）で表された論理式を true / false に評価する。
+逆ポーランド記法（RPN）で表された論理式を `true` / `false` に評価する。
 
-**処理:** 0/1 をスタックに積む。演算子が来たら必要な値を取り出して計算し、結果を積み直す。二項演算では先に取り出した値が右辺。
+0/1 をスタックに積み、演算子が来たら必要な値を取り出して計算し、結果を積み直す。二項演算では先に取り出した値が右辺になる。
 
 | 記号 | 意味 |
 | --- | --- |
@@ -130,9 +132,9 @@ assert_eq!(eval_formula("1011||="), true);
 
 ### ex04 — Truth table（真理値表）
 
-**目的:** 変数の全組み合わせで式を評価し、真理値表を標準出力に表示する。
+変数の全組み合わせで式を評価し、真理値表を標準出力に表示する。
 
-**処理:** A〜Z の変数を抽出し、重複を除いてソートする。ビットマスクで全代入を生成し、変数を0/1に置き換えて ex03 を呼び出す。
+A〜Z の変数を抽出し、重複を除いてアルファベット順に並べる。ビットマスクで全代入を生成し、変数を0/1に置き換えて ex03 を呼び出す。
 
 ```bash
 cargo test --locked instructions::truth_table::tests -- --nocapture
@@ -163,9 +165,9 @@ AA& は A の1列と結果列、2行だけになる。BA> は A,B の順に列�
 
 ### ex05 — Negation Normal Form（NNF：否定標準形）
 
-**目的:** 論理式の意味を変えずに、否定を変数の直後にだけ置く。
+論理式を、否定が変数の直後にだけ現れる形へ変換する。
 
-**処理:** RPN をノードの配列に解析し、明示的なタスクスタックで変換する。二重否定を除去し、ド・モルガンの法則で否定を内側へ移動する。XOR・含意・同値を AND/OR/NOT に変換する。
+RPN をノードの配列に解析し、二重否定や定数演算を簡約する。その後、タスクスタックで式をたどり、ド・モルガンの法則で否定を内側へ移動する。XOR・含意・同値は AND/OR/NOT に変換する。
 
 ```bash
 cargo test --locked rewrite_rules::negation_normal_form::tests -- --nocapture
@@ -191,18 +193,16 @@ println!("{}", negation_normal_form("A!!"));
 | `AB\|C&!` | `A!B!&C!\|` |
 | `A!!` | `A` |
 
-変数・!・&・| 以外を出力しない（課題の有効入力について）。同値な別の文字列も正解になる。
+A〜Z の変数を使った入力に対して、出力は変数と `!`・`&`・`|` だけになる。NNF の表し方は一意ではない。
 
 ### ex06 — Conjunctive Normal Form（CNF：連言標準形）
 
-**目的:** 論理式を「OR で結んだ節を AND で結ぶ」形式へ変換する。
+論理式を、OR で結んだ節を AND で結ぶ形式へ変換する。
 
-**処理:** ex05 で NNF にしてから OR の分配則を適用する。例えば A OR (B AND C) = (A OR B) AND (A OR C)。OR 分配時に恒真の節・重複リテラル・重複節を除く。RPN の出力では全 AND を末尾へまとめる。
+ex05 で NNF にしてから OR の分配則を適用する。例えば `A OR (B AND C) = (A OR B) AND (A OR C)`。OR の分配時に恒真の節・重複リテラル・重複節を除き、RPN の出力では全ての AND を末尾にまとめる。
 
 ```bash
 cargo test --locked rewrite_rules::conjunctive_normal_form::tests -- --nocapture
-cargo test --locked repeated_equivalence_does_not_accumulate_redundant_clauses -- --nocapture
-cargo test --locked all_small_formulas_match_independently_constructed_truth_masks -- --nocapture
 ```
 
 ```rust
@@ -226,13 +226,13 @@ assert_eq!(conjunctive_normal_form("AA=A=A=A="), "A");
 | `AB=` | `A!B\|AB!\|&` |
 | `AB^` | `AB\|A!B!\|&` |
 
-一般の CNF の出力は指数的に増え得る。PR #3 は不要な展開を抑え、80,571通りの小さな論理式による回帰検証を追加している。
+CNF の表し方は一意ではない。分配によって出力の長さが指数的に増える場合がある。
 
 ### ex07 — SAT（充足可能性判定）
 
-**目的:** 式を true にする変数の組み合わせが1つでも存在するか判定する。
+式を `true` にする変数の組み合わせが1つでも存在するか判定する。
 
-**処理:** 異なる変数にビットを割り当て、全代入候補を列挙してスタックで評価する。true が見つかったらすぐに終了し、全て false なら false。
+異なる変数にビットを割り当て、全代入候補を列挙してスタックで評価する。真になる組み合わせが見つかった時点で `true` を返し、全て偽なら `false` を返す。
 
 ```bash
 cargo test --locked rewrite_rules::sat::tests -- --nocapture
@@ -249,13 +249,13 @@ assert_eq!(sat("AB!&"), true);
 assert_eq!(sat("A!A="), false);
 ```
 
-異なる変数 k 個、式の長さ L なら最悪時間 O(L2^k)。SAT は「すべての代入で真」ではなく「少なくとも1つの代入で真」。
+異なる変数が k 個、式の長さが L なら最悪時間は O(L2^k)。
 
 ### ex08 — Powerset（冪集合）
 
-**目的:** 入力集合のすべての部分集合を返す。
+入力集合の全ての部分集合を返す。入力の要素に重複がないことを前提とする。
 
-**処理:** 空集合だけの結果から開始し、入力要素を1つずつ処理する。既存の各部分集合を複製して新しい要素を加え、結果に追加する。
+空集合だけの結果から開始し、入力要素を1つずつ処理する。既存の各部分集合を複製して新しい要素を加え、結果に追加する。
 
 ```bash
 cargo test --locked rewrite_rules::powerset::tests -- --nocapture
@@ -276,13 +276,13 @@ assert_eq!(powerset(vec![-1, 0, 2]).len(), 8);
 [[], [1], [2], [1, 2], [3], [1, 3], [2, 3], [1, 2, 3]]
 ```
 
-n 要素なら部分集合は2^n 個。課題の O(2^n) は部分集合の個数として説明できるが、明示的な配列に含まれる整数の総数は n×2^(n−1)（n>0）であり、厳密な出力空間は Θ(n2^n)。
+n 要素の集合には 2^n 個の部分集合がある。返り値の `Vec<Vec<i32>>` に格納する整数は合計 n×2^(n−1) 個（n>0）で、出力を含むメモリ使用量は Θ(n2^n)。
 
 ### ex09 — Set evaluation（集合演算）
 
-**目的:** RPN の論理式を集合の演算として評価し、結果の集合を返す。
+RPN の論理式を集合演算として評価する。`A` は入力の1番目、`B` は2番目の集合に対応する。
 
-**処理:** 全入力集合の和集合 U を全体集合にする。スタックに集合を積み、各演算子について U の要素の所属を評価して結果を積み直す。
+全入力集合の和集合 U を全体集合にする。スタックに集合を積み、各演算子について U の要素の所属を評価して結果を積み直す。
 
 | 演算 | 集合としての意味 |
 | --- | --- |
@@ -315,22 +315,17 @@ assert_eq!(eval_set("A!B&", sets.clone()), vec![2]);
 
 ## Bonus（任意課題）
 
-**現在の main には ex10/ex11 が含まれていない。** 既存の [fix/subject-compliance-and-bonus](https://github.com/yusei399/ready_set_boole/tree/fix/subject-compliance-and-bonus)（f7d295b9）で実行する。必須課題の最新版とは別の履歴なので、古いブランチで main を置き換えない。
+ex10・ex11 は `src/curve.rs` に実装している。
 
 ```bash
-# main の作業ディレクトリを保護して別の場所で確認する
-git fetch origin
-git worktree add --detach ../ready_set_boole_bonus origin/fix/subject-compliance-and-bonus
-cd ../ready_set_boole_bonus
 cargo test --locked curve::tests -- --nocapture
-cargo run --release --locked
 ```
 
 ### ex10 — Curve（2次元座標の符号化）
 
-**目的:** 2つの16ビット座標 (x,y) を [0,1] 内の一意な f64 値へ写像する。
+2つの16ビット座標 (x,y) を [0,1) 内の一意な `f64` 値へ写像する。
 
-**処理:** Z-order（Morton code）を使う。x のビットを偶数位置、y のビットを奇数位置に交互に配置して32ビット整数 index を作る。index を 2^32 で割る。f64 で正確に表せる値を用いるため、異なる座標が同じ値に衝突しない。
+Z-order（Morton code）を使う。x のビットを偶数位置、y のビットを奇数位置に交互に配置して32ビット整数 index を作り、2^32 で割る。全ての座標の組み合わせに異なる値が対応し、結果は `f64` で正確に表せる。
 
 ```bash
 cargo test --locked curve::tests::first_four_points_follow_z_order -- --nocapture
@@ -349,9 +344,9 @@ assert_eq!(map(65535, 65535), 1.0 - 1.0 / scale);
 
 ### ex11 — Inverse function（逆変換）
 
-**目的:** ex10 で符号化した値を元の座標へ戻す。
+ex10 で符号化した値を元の座標へ戻す。
 
-**処理:** 値を2^32倍して index に戻す。偶数位置のビットを x、奇数位置のビットを y に取り出す。両方向の合成が元の値になることを確認する。
+値を2^32倍して index に戻し、偶数位置のビットを x、奇数位置のビットを y に取り出す。`reverse_map(map(x, y))` は元の座標になり、`map` の出力値に対する逆方向の往復でも元の値が得られる。
 
 ```bash
 cargo test --locked curve::tests::preserves_both_round_trips_at_boundaries -- --nocapture
@@ -378,23 +373,4 @@ for index in [0u32, 1, 9, u32::MAX] {
 }
 ```
 
-この実装の像は [0,1) の離散値。1.0 や格子点の間の値は定義域外なので panic する。課題は ex10 の像に対する逆関数を要求している。should_panic のテストは panic が発生すると成功する。
-
-## 提出前チェック
-
-```bash
-git status --short
-git branch --show-current
-git log -1 --oneline
-cargo test --locked
-cargo test --release --locked
-cargo build --release --locked
-cargo run --release --locked
-```
-
-- [ ] Mandatory の最新版を提出する。
-- [ ] Bonus を評価対象にする場合は、提出する同一コミットに ex10/ex11 も統合する。
-- [ ] 各関数の処理と許可演算、計算量を説明できる。
-- [ ] 42 の提出用 Git リポジトリに必要なコードが入っている。
-
-参考：Ready, Set, Boole! v2.1 本文 pp.10–37（Mandatory）、44–47（Bonus）、48（Submission and peer-evaluation）。
+入力範囲は `index / 2^32`（index = 0〜2^32−1）で表せる値。`1.0` や格子点の間の値を渡すと panic する。`rejects_` のテストは、この panic が発生することを確認する。

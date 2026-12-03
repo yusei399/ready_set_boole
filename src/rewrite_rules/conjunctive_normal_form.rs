@@ -227,6 +227,28 @@ mod tests {
     }
 
     #[test]
+    fn repeated_xor_and_equivalence_keep_compact_cnf() {
+        for operator in ['^', '='] {
+            // 小さい式で簡約を確認してから、長い式へ進む。
+            for repetitions in [4, 5, 8, 9, 199, 200] {
+                let formula = format!("A{}", format!("A{operator}").repeat(repetitions));
+                let expected = if repetitions % 2 == 0 {
+                    0xf0
+                } else if operator == '=' {
+                    0xff
+                } else {
+                    0
+                };
+                for (input, mask) in [(formula.clone(), expected), (formula + "!", !expected)] {
+                    let output = conjunctive_normal_form(&input);
+                    assert!(output.len() <= 4, "{input} produced {} bytes", output.len());
+                    assert_eq!(cnf_truth_mask(&output), mask, "{input} -> {output}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn distribution_deduplicates_literals_and_reordered_clauses() {
         for (formula, expected, max_length) in [("AA&AA&|", 0xf0, 1), ("AM&MA&|", 0xc0, 7)] {
             let output = conjunctive_normal_form(formula);

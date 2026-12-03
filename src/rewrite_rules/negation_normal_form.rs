@@ -1,4 +1,4 @@
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Node {
     Variable(char),
     Constant(bool),
@@ -10,6 +10,50 @@ enum Node {
     },
 }
 
+// 同じ項の XOR・同値と定数の演算を、NNF の展開前に簡約する。
+fn binary_node(operator: char, left: usize, right: usize, nodes: &[Node]) -> Node {
+    let lhs = nodes[left];
+    let rhs = nodes[right];
+    if matches!(operator, '^' | '=') && lhs == rhs {
+        return Node::Constant(operator == '=');
+    }
+    match (operator, lhs, rhs) {
+        ('&', Node::Constant(false), _) | ('&', _, Node::Constant(false)) => Node::Constant(false),
+        ('|', Node::Constant(true), _)
+        | ('|', _, Node::Constant(true))
+        | ('>', Node::Constant(false), _)
+        | ('>', _, Node::Constant(true)) => Node::Constant(true),
+        ('&', Node::Constant(true), _)
+        | ('|', Node::Constant(false), _)
+        | ('>', Node::Constant(true), _)
+        | ('^', Node::Constant(false), _)
+        | ('=', Node::Constant(true), _) => rhs,
+        ('&', _, Node::Constant(true))
+        | ('|', _, Node::Constant(false))
+        | ('^', _, Node::Constant(false))
+        | ('=', _, Node::Constant(true)) => lhs,
+        ('^', Node::Constant(true), _) | ('=', Node::Constant(false), _) => {
+            negate_node(right, nodes)
+        }
+        ('>', _, Node::Constant(false))
+        | ('^', _, Node::Constant(true))
+        | ('=', _, Node::Constant(false)) => negate_node(left, nodes),
+        _ => Node::Binary {
+            operator,
+            left,
+            right,
+        },
+    }
+}
+
+fn negate_node(child: usize, nodes: &[Node]) -> Node {
+    match nodes[child] {
+        Node::Constant(value) => Node::Constant(!value),
+        Node::Not(grandchild) => nodes[grandchild],
+        _ => Node::Not(child),
+    }
+}
+
 // 子ノードをインデックスで管理し、深い式の解析や破棄でコールスタックを消費しないようにする。
 fn parse_rpn(formula: &str) -> Option<(Vec<Node>, usize)> {
     let mut nodes = Vec::new();
@@ -18,15 +62,11 @@ fn parse_rpn(formula: &str) -> Option<(Vec<Node>, usize)> {
         let node = match ch {
             'A'..='Z' => Node::Variable(ch),
             '0' | '1' => Node::Constant(ch == '1'),
-            '!' => Node::Not(stack.pop()?),
+            '!' => negate_node(stack.pop()?, &nodes),
             '&' | '|' | '^' | '>' | '=' => {
                 let right = stack.pop()?;
                 let left = stack.pop()?;
-                Node::Binary {
-                    operator: ch,
-                    left,
-                    right,
-                }
+                binary_node(ch, left, right, &nodes)
             }
             _ => return None,
         };
@@ -48,6 +88,10 @@ enum Task {
 // 部分木を複製して再帰的に変換する代わりに、否定の有無を引き継ぐ。
 fn write_nnf(nodes: &[Node], root: usize) -> String {
     let mut result = String::new();
+    let variable = nodes.iter().find_map(|node| match node {
+        Node::Variable(symbol) => Some(*symbol),
+        _ => None,
+    });
     let mut tasks = vec![Task::Visit(root, false)];
     while let Some(task) = tasks.pop() {
         match task {
@@ -59,7 +103,18 @@ fn write_nnf(nodes: &[Node], root: usize) -> String {
                         result.push('!');
                     }
                 }
-                Node::Constant(value) => result.push(if value != negated { '1' } else { '0' }),
+                Node::Constant(value) => {
+                    let value = value != negated;
+                    if let Some(symbol) = variable {
+                        // 簡約で得た定数も、入力の変数と !・&・| だけで表す。
+                        result.push(symbol);
+                        result.push(symbol);
+                        result.push('!');
+                        result.push(if value { '|' } else { '&' });
+                    } else {
+                        result.push(if value { '1' } else { '0' });
+                    }
+                }
                 Node::Not(child) => tasks.push(Task::Visit(child, !negated)),
                 Node::Binary {
                     operator,
@@ -124,6 +179,57 @@ pub fn negation_normal_form(formula: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repeated_xor_and_equivalence_stay_compact() {
+        for operator in ['^', '='] {
+            // 小さい式から確認し、簡約が失われても巨大な展開に進む前に失敗させる。
+            for repetitions in [4, 5, 8, 9, 199, 200] {
+                let formula = format!("A{}", format!("A{operator}").repeat(repetitions));
+                for input in [formula.clone(), formula + "!"] {
+                    let result = negation_normal_form(&input);
+                    assert!(result.len() <= 4, "{input} produced {} bytes", result.len());
+                    for values in 0..2 {
+                        assert_eq!(
+                            evaluate(&result, &['A'], values),
+                            evaluate(&input, &['A'], values),
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn folded_constants_preserve_operand_order_and_output_symbols() {
+        for constant in ["AA^", "AA="] {
+            for operator in ['&', '|', '^', '>', '='] {
+                for formula in [
+                    format!("{constant}B{operator}"),
+                    format!("B{constant}{operator}"),
+                ] {
+                    for input in [formula.clone(), formula + "!"] {
+                        let result = negation_normal_form(&input);
+                        for (index, symbol) in result.bytes().enumerate() {
+                            assert!(matches!(symbol, b'A' | b'B' | b'!' | b'&' | b'|'));
+                            if symbol == b'!' {
+                                assert!(
+                                    index > 0 && result.as_bytes()[index - 1].is_ascii_uppercase()
+                                );
+                            }
+                        }
+                        for values in 0..4 {
+                            assert_eq!(
+                                evaluate(&result, &['A', 'B'], values),
+                                evaluate(&input, &['A', 'B'], values),
+                                "{input} -> {result} with assignment {values}",
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn test_deep_negations_and_binary_chains_do_not_overflow_the_stack() {

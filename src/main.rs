@@ -1,6 +1,8 @@
+mod curve;
 mod instructions;
 mod rewrite_rules;
 
+use crate::curve::{map, reverse_map};
 use crate::instructions::adder::adder;
 use crate::instructions::evaluation::eval_formula;
 use crate::instructions::gray_code::gray_code;
@@ -313,5 +315,12 @@ fn main() {
             "Formula: {:?}, Sets: {:?} => Result: {:?} (expected: {:?})",
             formula, sets4, result, expected
         );
+    }
+
+    println!("--- Curve and inverse function ---");
+    for (x, y) in [(0, 0), (1, 2), (u16::MAX, u16::MAX)] {
+        let n = map(x, y);
+        println!("map({x}, {y}) = {n}");
+        println!("reverse_map({n}) = {:?}", reverse_map(n));
     }
 }
