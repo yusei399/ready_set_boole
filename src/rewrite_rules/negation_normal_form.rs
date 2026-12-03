@@ -1,194 +1,329 @@
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Token {
-    Literal(char, bool),
-    And,
-    Or,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
 enum Node {
-    Literal(char, bool),
+    Variable(char),
     Constant(bool),
-    Binary(Token, usize, usize),
+    Not(usize),
+    Binary {
+        operator: char,
+        left: usize,
+        right: usize,
+    },
 }
 
-#[derive(Clone, Copy)]
-struct Polarities {
-    positive: usize,
-    negative: usize,
+// 同じ項の XOR・同値と定数の演算を、NNF の展開前に簡約する。
+fn binary_node(operator: char, left: usize, right: usize, nodes: &[Node]) -> Node {
+    let lhs = nodes[left];
+    let rhs = nodes[right];
+    if matches!(operator, '^' | '=') && lhs == rhs {
+        return Node::Constant(operator == '=');
+    }
+    match (operator, lhs, rhs) {
+        ('&', Node::Constant(false), _) | ('&', _, Node::Constant(false)) => Node::Constant(false),
+        ('|', Node::Constant(true), _)
+        | ('|', _, Node::Constant(true))
+        | ('>', Node::Constant(false), _)
+        | ('>', _, Node::Constant(true)) => Node::Constant(true),
+        ('&', Node::Constant(true), _)
+        | ('|', Node::Constant(false), _)
+        | ('>', Node::Constant(true), _)
+        | ('^', Node::Constant(false), _)
+        | ('=', Node::Constant(true), _) => rhs,
+        ('&', _, Node::Constant(true))
+        | ('|', _, Node::Constant(false))
+        | ('^', _, Node::Constant(false))
+        | ('=', _, Node::Constant(true)) => lhs,
+        ('^', Node::Constant(true), _) | ('=', Node::Constant(false), _) => {
+            negate_node(right, nodes)
+        }
+        ('>', _, Node::Constant(false))
+        | ('^', _, Node::Constant(true))
+        | ('=', _, Node::Constant(false)) => negate_node(left, nodes),
+        _ => Node::Binary {
+            operator,
+            left,
+            right,
+        },
+    }
 }
 
-pub(super) struct NormalForm {
-    // Children are indices, so traversing and dropping deep expressions is stack-safe.
-    nodes: Vec<Node>,
-    root: usize,
-    variable: Option<char>,
+fn negate_node(child: usize, nodes: &[Node]) -> Node {
+    match nodes[child] {
+        Node::Constant(value) => Node::Constant(!value),
+        Node::Not(grandchild) => nodes[grandchild],
+        _ => Node::Not(child),
+    }
 }
 
-impl NormalForm {
-    pub(super) fn parse(formula: &str) -> Option<Self> {
-        let mut form = Self {
-            nodes: vec![Node::Constant(false), Node::Constant(true)],
-            root: 0,
-            variable: None,
+// 子ノードをインデックスで管理し、深い式の解析や破棄でコールスタックを消費しないようにする。
+fn parse_rpn(formula: &str) -> Option<(Vec<Node>, usize)> {
+    let mut nodes = Vec::new();
+    let mut stack = Vec::new();
+    for ch in formula.chars() {
+        let node = match ch {
+            'A'..='Z' => Node::Variable(ch),
+            '0' | '1' => Node::Constant(ch == '1'),
+            '!' => negate_node(stack.pop()?, &nodes),
+            '&' | '|' | '^' | '>' | '=' => {
+                let right = stack.pop()?;
+                let left = stack.pop()?;
+                binary_node(ch, left, right, &nodes)
+            }
+            _ => return None,
         };
-        let mut operands = Vec::<Polarities>::new();
-        for symbol in formula.chars() {
-            let term = match symbol {
-                'A'..='Z' => {
-                    form.variable.get_or_insert(symbol);
-                    Polarities {
-                        positive: form.push(Node::Literal(symbol, false)),
-                        negative: form.push(Node::Literal(symbol, true)),
-                    }
-                }
-                '0' => Polarities {
-                    positive: 0,
-                    negative: 1,
-                },
-                '1' => Polarities {
-                    positive: 1,
-                    negative: 0,
-                },
-                '!' => {
-                    let term = operands.pop()?;
-                    Polarities {
-                        positive: term.negative,
-                        negative: term.positive,
-                    }
-                }
-                '&' | '|' | '^' | '>' | '=' => {
-                    let right = operands.pop()?;
-                    let left = operands.pop()?;
-                    form.binary(symbol, left, right)
-                }
-                _ => return None,
-            };
-            operands.push(term);
-        }
-        if operands.len() != 1 {
-            return None;
-        }
-        form.root = operands.pop()?.positive;
-        Some(form)
+        nodes.push(node);
+        stack.push(nodes.len() - 1);
     }
-
-    fn push(&mut self, node: Node) -> usize {
-        let index = self.nodes.len();
-        self.nodes.push(node);
-        index
-    }
-
-    fn combine(&mut self, operator: Token, left: usize, right: usize) -> usize {
-        if self.nodes[left] == self.nodes[right] {
-            return left;
-        }
-        match (operator, self.nodes[left], self.nodes[right]) {
-            (Token::And, Node::Constant(false), _) | (Token::And, _, Node::Constant(false)) => 0,
-            (Token::Or, Node::Constant(true), _) | (Token::Or, _, Node::Constant(true)) => 1,
-            (Token::And, Node::Constant(true), _) | (Token::Or, Node::Constant(false), _) => right,
-            (Token::And, _, Node::Constant(true)) | (Token::Or, _, Node::Constant(false)) => left,
-            _ => self.push(Node::Binary(operator, left, right)),
-        }
-    }
-
-    fn binary(&mut self, operator: char, left: Polarities, right: Polarities) -> Polarities {
-        use Token::{And, Or};
-
-        let (l, nl) = (left.positive, left.negative);
-        let (r, nr) = (right.positive, right.negative);
-        match operator {
-            '&' => Polarities {
-                positive: self.combine(And, l, r),
-                negative: self.combine(Or, nl, nr),
-            },
-            '|' => Polarities {
-                positive: self.combine(Or, l, r),
-                negative: self.combine(And, nl, nr),
-            },
-            '>' => Polarities {
-                positive: self.combine(Or, nl, r),
-                negative: self.combine(And, l, nr),
-            },
-            '^' | '=' if self.nodes[l] == self.nodes[r] => {
-                let equal = operator == '=';
-                Polarities {
-                    positive: usize::from(equal),
-                    negative: usize::from(!equal),
-                }
-            }
-            '^' | '=' => {
-                // Equivalent means both operands are true or both are false.
-                // XOR swaps the right operand's polarities.
-                let (r, nr) = if operator == '^' { (nr, r) } else { (r, nr) };
-                let both_true = self.combine(And, l, r);
-                let both_false = self.combine(And, nl, nr);
-                let either_false = self.combine(Or, nl, nr);
-                let either_true = self.combine(Or, l, r);
-                Polarities {
-                    positive: self.combine(Or, both_true, both_false),
-                    negative: self.combine(And, either_false, either_true),
-                }
-            }
-            _ => unreachable!(),
-        }
-    }
-
-    pub(super) fn tokens(&self) -> impl Iterator<Item = Token> + '_ {
-        enum Pending {
-            Visit(usize),
-            Emit(Token),
-        }
-        use Pending::{Emit, Visit};
-
-        let mut work = vec![Visit(self.root)];
-        std::iter::from_fn(move || loop {
-            match work.pop()? {
-                Emit(token) => return Some(token),
-                Visit(index) => match self.nodes[index] {
-                    Node::Literal(symbol, negated) => return Some(Token::Literal(symbol, negated)),
-                    Node::Binary(operator, left, right) => {
-                        work.extend([Emit(operator), Visit(right), Visit(left)]);
-                    }
-                    Node::Constant(value) => match self.variable {
-                        Some(symbol) => {
-                            let operator = if value { Token::Or } else { Token::And };
-                            work.extend([Emit(operator), Emit(Token::Literal(symbol, true))]);
-                            return Some(Token::Literal(symbol, false));
-                        }
-                        None => return Some(Token::Literal(if value { '1' } else { '0' }, false)),
-                    },
-                },
-            }
-        })
+    if stack.len() == 1 {
+        Some((nodes, stack.pop()?))
+    } else {
+        None
     }
 }
 
-pub(super) fn push_literal(output: &mut String, symbol: char, negated: bool) {
-    output.push(symbol);
-    if negated {
-        output.push('!');
-    }
+enum Task {
+    Visit(usize, bool),
+    Emit(char),
 }
 
+// 部分木を複製して再帰的に変換する代わりに、否定の有無を引き継ぐ。
+fn write_nnf(nodes: &[Node], root: usize) -> String {
+    let mut result = String::new();
+    let variable = nodes.iter().find_map(|node| match node {
+        Node::Variable(symbol) => Some(*symbol),
+        _ => None,
+    });
+    let mut tasks = vec![Task::Visit(root, false)];
+    while let Some(task) = tasks.pop() {
+        match task {
+            Task::Emit(operator) => result.push(operator),
+            Task::Visit(index, negated) => match nodes[index] {
+                Node::Variable(variable) => {
+                    result.push(variable);
+                    if negated {
+                        result.push('!');
+                    }
+                }
+                Node::Constant(value) => {
+                    let value = value != negated;
+                    if let Some(symbol) = variable {
+                        // 簡約で得た定数も、入力の変数と !・&・| だけで表す。
+                        result.push(symbol);
+                        result.push(symbol);
+                        result.push('!');
+                        result.push(if value { '|' } else { '&' });
+                    } else {
+                        result.push(if value { '1' } else { '0' });
+                    }
+                }
+                Node::Not(child) => tasks.push(Task::Visit(child, !negated)),
+                Node::Binary {
+                    operator,
+                    left,
+                    right,
+                } => match operator {
+                    '&' | '|' => {
+                        let output_operator = if negated {
+                            if operator == '&' {
+                                '|'
+                            } else {
+                                '&'
+                            }
+                        } else {
+                            operator
+                        };
+                        // タスクスタックは後入れ先出しなので、左、右、演算子の順に処理する。
+                        tasks.push(Task::Emit(output_operator));
+                        tasks.push(Task::Visit(right, negated));
+                        tasks.push(Task::Visit(left, negated));
+                    }
+                    '>' => {
+                        // A > B = !A | B。これを否定すると A & !B になる。
+                        tasks.push(Task::Emit(if negated { '&' } else { '|' }));
+                        tasks.push(Task::Visit(right, negated));
+                        tasks.push(Task::Visit(left, !negated));
+                    }
+                    '^' | '=' => {
+                        // 排他的論理和： (A | B) & (!A | !B)。
+                        // 同値： (A & B) | (!A & !B)。
+                        // 否定時はド・モルガンの法則により演算子と各項の否定の有無を反転する。
+                        let inner = if (operator == '=') != negated {
+                            '&'
+                        } else {
+                            '|'
+                        };
+                        let outer = if inner == '&' { '|' } else { '&' };
+                        tasks.push(Task::Emit(outer));
+                        tasks.push(Task::Emit(inner));
+                        tasks.push(Task::Visit(right, !negated));
+                        tasks.push(Task::Visit(left, !negated));
+                        tasks.push(Task::Emit(inner));
+                        tasks.push(Task::Visit(right, negated));
+                        tasks.push(Task::Visit(left, negated));
+                    }
+                    _ => unreachable!(),
+                },
+            },
+        }
+    }
+    result
+}
+
+/// RPN 式を NNF に変換する。深い式も明示的なスタックで処理する。
 pub fn negation_normal_form(formula: &str) -> String {
-    let Some(form) = NormalForm::parse(formula) else {
-        return "Error: invalid formula".to_string();
-    };
-    let mut output = String::new();
-    for token in form.tokens() {
-        match token {
-            Token::Literal(symbol, negated) => push_literal(&mut output, symbol, negated),
-            Token::And => output.push('&'),
-            Token::Or => output.push('|'),
-        }
+    match parse_rpn(formula) {
+        Some((nodes, root)) => write_nnf(&nodes, root),
+        None => "Error: invalid formula".to_string(),
     }
-    output
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repeated_xor_and_equivalence_stay_compact() {
+        for operator in ['^', '='] {
+            // 小さい式から確認し、簡約が失われても巨大な展開に進む前に失敗させる。
+            for repetitions in [4, 5, 8, 9, 199, 200] {
+                let formula = format!("A{}", format!("A{operator}").repeat(repetitions));
+                for input in [formula.clone(), formula + "!"] {
+                    let result = negation_normal_form(&input);
+                    assert!(result.len() <= 4, "{input} produced {} bytes", result.len());
+                    for values in 0..2 {
+                        assert_eq!(
+                            evaluate(&result, &['A'], values),
+                            evaluate(&input, &['A'], values),
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn folded_constants_preserve_operand_order_and_output_symbols() {
+        for constant in ["AA^", "AA="] {
+            for operator in ['&', '|', '^', '>', '='] {
+                for formula in [
+                    format!("{constant}B{operator}"),
+                    format!("B{constant}{operator}"),
+                ] {
+                    for input in [formula.clone(), formula + "!"] {
+                        let result = negation_normal_form(&input);
+                        for (index, symbol) in result.bytes().enumerate() {
+                            assert!(matches!(symbol, b'A' | b'B' | b'!' | b'&' | b'|'));
+                            if symbol == b'!' {
+                                assert!(
+                                    index > 0 && result.as_bytes()[index - 1].is_ascii_uppercase()
+                                );
+                            }
+                        }
+                        for values in 0..4 {
+                            assert_eq!(
+                                evaluate(&result, &['A', 'B'], values),
+                                evaluate(&input, &['A', 'B'], values),
+                                "{input} -> {result} with assignment {values}",
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn test_deep_negations_and_binary_chains_do_not_overflow_the_stack() {
+        let depth = 10_000;
+        let negations = format!("A{}", "!".repeat(depth));
+        assert_eq!(negation_normal_form(&negations), "A");
+        assert_eq!(negation_normal_form(&(negations + "!")), "A!");
+
+        for operator in ['&', '|'] {
+            let mut left_chain = String::from("A");
+            for _ in 1..depth {
+                left_chain.push('A');
+                left_chain.push(operator);
+            }
+            let right_chain = format!(
+                "{}{}",
+                "A".repeat(depth),
+                operator.to_string().repeat(depth - 1),
+            );
+            for formula in [left_chain, right_chain] {
+                assert_eq!(negation_normal_form(&formula), formula);
+                let negated = negation_normal_form(&(formula + "!"));
+                assert!(evaluate(&negated, &['A'], 0));
+                assert!(!evaluate(&negated, &['A'], 1));
+            }
+        }
+    }
+
+    // AST の変換処理とは独立して、元の式と変換後の式を評価する。
+    fn evaluate(formula: &str, variables: &[char], values: usize) -> bool {
+        let mut stack = Vec::new();
+        for ch in formula.chars() {
+            match ch {
+                'A'..='Z' => {
+                    let index = variables
+                        .iter()
+                        .position(|&variable| variable == ch)
+                        .unwrap();
+                    stack.push(values & (1 << index) != 0);
+                }
+                '!' => {
+                    let value = stack.pop().unwrap();
+                    stack.push(!value);
+                }
+                '&' | '|' | '^' | '>' | '=' => {
+                    let right = stack.pop().unwrap();
+                    let left = stack.pop().unwrap();
+                    stack.push(match ch {
+                        '&' => left && right,
+                        '|' => left || right,
+                        '^' => left != right,
+                        '>' => !left || right,
+                        '=' => left == right,
+                        _ => unreachable!(),
+                    });
+                }
+                _ => panic!("invalid output symbol: {}", ch),
+            }
+        }
+        assert_eq!(stack.len(), 1, "invalid RPN: {}", formula);
+        stack[0]
+    }
+
+    #[test]
+    fn test_all_operators_preserve_truth_values_and_nnf_shape() {
+        let formulas = [
+            "A", "Z", "A!!", "A!!!", "AB^", "AB^!", "AB>!", "AB=!", "A!B!>!", "AB^C>", "AB>C^!",
+            "AB=CD^>!", "AB^CD=^!", "AB>CD>&!", "AB^CD^=",
+        ];
+        for formula in formulas {
+            let result = negation_normal_form(formula);
+            let chars: Vec<char> = result.chars().collect();
+            for (index, &ch) in chars.iter().enumerate() {
+                assert!(ch.is_ascii_uppercase() || matches!(ch, '!' | '&' | '|'));
+                if ch == '!' {
+                    assert!(index > 0 && chars[index - 1].is_ascii_uppercase());
+                }
+            }
+            let mut variables: Vec<char> =
+                formula.chars().filter(char::is_ascii_uppercase).collect();
+            variables.sort_unstable();
+            variables.dedup();
+            for values in 0..(1 << variables.len()) {
+                assert_eq!(
+                    evaluate(formula, &variables, values),
+                    evaluate(&result, &variables, values),
+                    "{} -> {} with assignment {}",
+                    formula,
+                    result,
+                    values,
+                );
+            }
+        }
+    }
 
     #[test]
     fn test_negation_normal_form_ab_and_not() {
@@ -228,21 +363,5 @@ mod tests {
         let input = "AB|C&!";
         let expected = "A!B!&C!|";
         assert_eq!(negation_normal_form(input), expected);
-    }
-
-    #[test]
-    fn test_negation_normal_form_xor_and_its_negation() {
-        assert_eq!(negation_normal_form("AB^"), "AB!&A!B&|");
-        assert_eq!(negation_normal_form("AB^!"), "A!B|AB!|&");
-    }
-
-    #[test]
-    fn handles_deep_negations_and_preserves_the_output_alphabet() {
-        assert_eq!(
-            negation_normal_form(&format!("A{}", "!".repeat(200_000))),
-            "A"
-        );
-        assert_eq!(negation_normal_form("ZZ^"), "ZZ!&");
-        assert_eq!(negation_normal_form("ZZ="), "ZZ!|");
     }
 }

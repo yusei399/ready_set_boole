@@ -1,7 +1,7 @@
 const INDEX_SCALE: f64 = (1u64 << (2 * u16::BITS)) as f64;
 
-/// Interleave the coordinate bits in Z-order, putting x in even bit positions.
-/// The result is the 32-bit index divided by 2^32.
+/// x を偶数位置、y を奇数位置に配置し、Z-order で座標のビットを交互に並べる。
+/// 得られた32ビットのインデックスを 2^32 で割って返す。
 pub fn map(x: u16, y: u16) -> f64 {
     let x = u32::from(x);
     let y = u32::from(y);
@@ -11,13 +11,13 @@ pub fn map(x: u16, y: u16) -> f64 {
         index |= ((y >> bit) & 1) << (2 * bit + 1);
     }
 
-    // All 32-bit integers and their quotients by 2^32 are exact in f64.
+    // 32ビット整数と、それを 2^32 で割った値は f64 で正確に表せる。
     f64::from(index) / INDEX_SCALE
 }
 
-/// Decode a value returned by map.
+/// map が返した値を元の座標へ戻す。
 ///
-/// Panics if the value is outside [0, 1) or between two grid values.
+/// 値が [0, 1) の範囲外、または格子点の間にある場合は panic する。
 pub fn reverse_map(n: f64) -> (u16, u16) {
     assert!((0.0..1.0).contains(&n), "curve value must be in [0, 1)");
     let scaled = n * INDEX_SCALE;

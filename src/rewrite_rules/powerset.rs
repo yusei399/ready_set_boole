@@ -1,3 +1,5 @@
+/// 2^n 個の部分集合をすべて返す。n > 0 の場合、明示的な部分集合の配列には、
+/// 配列自体の管理領域に加えて合計 n * 2^(n - 1) 個の整数が含まれる。
 pub fn powerset(set: Vec<i32>) -> Vec<Vec<i32>> {
     let mut result = vec![vec![]];
 
@@ -56,6 +58,19 @@ mod tests {
             vec![1, 2, 3],
         ];
         assert_eq!(output, expected);
+    }
+
+    #[test]
+    fn test_powerset_signed_integer_extremes() {
+        assert_eq!(
+            powerset(vec![i32::MIN, i32::MAX]),
+            vec![
+                vec![],
+                vec![i32::MIN],
+                vec![i32::MAX],
+                vec![i32::MIN, i32::MAX]
+            ]
+        );
     }
 }
 

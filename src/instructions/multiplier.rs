@@ -1,11 +1,12 @@
 use crate::instructions::adder::adder;
 
+/// 2^32 を法とする乗算を行う。u32 型なので、このループと
+/// 加算関数内の各反復処理は最大32回で、補助空間は一定である。
 pub fn multiplier(a: u32, b: u32) -> u32 {
     let mut factor = a;
     let mut multiplier = b;
     let mut result = 0;
 
-    // At most 32 iterations for a u32 multiplier.
     while multiplier != 0 {
         if multiplier & 1 != 0 {
             result = adder(result, factor);
@@ -38,12 +39,33 @@ mod tests {
     }
 
     #[test]
-    fn multiplier_with_thousands() {
+    fn multiplier_with_1k() {
         assert_eq!(multiplier(4_000, 2_000), 8_000_000);
     }
 
     #[test]
-    fn multiplier_uses_the_highest_bit() {
-        assert_eq!(multiplier(1, 0x8000_0000), 0x8000_0000);
+    fn multiplier_with_1k_and_1k() {
+        assert_eq!(multiplier(1_000, 1_000), 1_000_000);
+    }
+
+    #[test]
+    fn multiplier_matches_u32_arithmetic_at_boundaries() {
+        let values = [
+            0,
+            1,
+            2,
+            31,
+            32,
+            65_535,
+            65_536,
+            0x7fff_ffff,
+            0x8000_0000,
+            u32::MAX,
+        ];
+        for a in values {
+            for b in values {
+                assert_eq!(multiplier(a, b), a.wrapping_mul(b), "{a} * {b}");
+            }
+        }
     }
 }
